@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Darsh Web Dev - Ultimate Receipt Pro (with Discount)</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        :root{
+            --primary:#2563eb; --secondary:#4f46e5; --success:#059669;
+            --bg:#f1f5f9; --text:#1e293b;
+        }
+        *{box-sizing:border-box}
+        body{
+            font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;
+            background:var(--bg); color:var(--text); margin:0; padding:28px;
+            display:flex; flex-direction:column; align-items:center;
+        }
+
+        .dashboard{
+            background:white; padding:22px; border-radius:14px; width:100%; max-width:880px;
+            box-shadow:0 10px 15px -3px rgba(0,0,0,0.06); border:1px solid #e6eefb; margin-bottom:26px;
+        }
+
+        .tabs{ display:flex; gap:8px; margin-bottom:18px; background:#f8fafc; padding:6px; border-radius:10px }
+        .tab-btn{ flex:1; padding:10px; border-radius:8px; border:none; cursor:pointer; font-weight:700; color:#64748b; background:transparent }
+        .tab-btn.active{ background:white; color:var(--primary); box-shadow:0 2px 6px rgba(0,0,0,0.04) }
+
+        .form-grid{ display:grid; gap:12px; grid-template-columns: repeat(2, 1fr) }
+        .span-2{ grid-column: span 2; }
+        label{ font-size:11px; font-weight:800; color:#64748b; margin-bottom:6px; display:block; text-transform:uppercase; letter-spacing:0.5px }
+        input[type="text"], input[type="number"], input[type="date"]{
+            width:100%; padding:12px; border-radius:8px; border:1.5px solid #e2e8f0; font-size:14px; font-family:inherit;
+        }
+        input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin:0 }
+
+        .btn-row{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap }
+        button.action-btn{ flex:1; min-width:140px; padding:12px; border-radius:10px; border:none; color:white; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px }
+        .btn-ai{ background:#8b5cf6 } .btn-dl{ background:#0ea5e9 } .btn-print{ background:var(--primary) } .btn-scan{ background:var(--success) }
+        .btn-secondary{ background:#64748b }
+
+        #receipt-capture-area{
+            background:white; width:100%; max-width:780px; padding:44px; border-radius:6px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.08); border-top:10px solid var(--primary);
+        }
+        .receipt-header{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:34px }
+        .brand-box h1{ margin:0; font-size:28px; font-weight:800; color:#0f172a; letter-spacing:-1px }
+        .brand-box p{ margin:6px 0 0 0; color:var(--primary); font-weight:700; font-size:13px; text-transform:uppercase }
+        .category-badge{ display:inline-block; background:#eff6ff; color:var(--primary); padding:5px 10px; border-radius:5px; font-size:11px; font-weight:800; margin-top:8px }
+
+        .info-bar{ display:grid; grid-template-columns: repeat(3, 1fr); gap:14px; border-top:2px solid #f1f5f9; border-bottom:2px solid #f1f5f9; padding:18px 0; margin-bottom:26px }
+        .info-item span{ font-size:10px; font-weight:800; color:#94a3b8; text-transform:uppercase } .info-item p{ margin:6px 0 0 0; font-weight:700; font-size:14px }
+
+        table{ width:100%; border-collapse:collapse; margin-bottom:28px } th{ text-align:left; padding:12px; font-size:11px; color:#64748b; text-transform:uppercase; border-bottom:2px solid #f1f5f9 } td{ padding:16px 12px; border-bottom:1px solid #f8fafc; font-size:15px }
+
+        .total-wrapper{ display:flex; justify-content:space-between; align-items:flex-start }
+        .words-col{ width:58%; font-size:13px; font-style:italic; color:#64748b; line-height:1.6 } .total-col{ width:40%; text-align:right }
+        .final-amount{ font-size:26px; font-weight:800; color:var(--primary); border-top:3px solid #0f172a; padding-top:10px; margin-top:10px }
+
+        .small-note{ font-size:12px; color:#475569; margin-top:6px }
+
+        #scanner-ui{ display:none; text-align:center } #reader{ width:100%; max-width:420px; margin:0 auto; border-radius:12px; overflow:hidden }
+        #scan-res{ margin-top:18px; padding:14px; border-radius:8px; display:none; text-align:left; border:1px solid transparent }
+
+        .muted{ color:#94a3b8; font-size:12px }
+
+        @media print{ .dashboard, .no-print{ display:none !important } body{ background:white; padding:0 } #receipt-capture-area{ box-shadow:none; border:none; width:100%; padding:28px } }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard">
+        <div class="tabs">
+            <button class="tab-btn active" onclick="setView('maker')">Receipt Editor</button>
+            <button class="tab-btn" onclick="setView('scanner')">Scanner / Verify</button>
+        </div>
+
+        <div id="maker-ui">
+            <div class="form-grid">
+                <div class="span-2">
+                    <label>Company Name</label>
+                    <input type="text" id="in-comp" value="Darsh Web Developers" oninput="render()" />
+                </div>
+
+                <div>
+                    <label>Receipt ID</label>
+                    <input type="text" id="in-id" value="DW-8821" oninput="render()" />
+                </div>
+
+                <div>
+                    <label>Date</label>
+                    <input type="date" id="in-date" onchange="render()" />
+                </div>
+
+                <div class="span-2">
+                    <label>Client Name</label>
+                    <input type="text" id="in-client" placeholder="Client Name" oninput="render()" />
+                </div>
+
+                <div class="span-2">
+                    <label>Service Provided</label>
+                    <input type="text" id="in-desc" placeholder="E-commerce Website Development" oninput="render()" />
+                </div>
+
+                <div class="span-2">
+                    <label>Price (Numbers Only)</label>
+                    <input type="number" id="in-amt" placeholder="0.00" oninput="render()" min="0" step="0.01" />
+                </div>
+
+                <!-- Discount controls -->
+                <div>
+                    <label>Discount (%)</label>
+                    <input type="number" id="in-discount" placeholder="0" min="0" max="100" step="0.01" oninput="onDiscountInput()" />
+                    <div class="small-note muted">Enter percentage (0–100). Leave blank for none.</div>
+                </div>
+
+                <div>
+                    <label>AI Discount Suggestion</label>
+                    <div style="display:flex; gap:8px;">
+                        <button class="action-btn btn-ai" style="padding:10px 12px; min-width:unset; flex:1" onclick="aiCalculateDiscount()">🤖 AI Calculate Discount</button>
+                        <button class="action-btn btn-secondary" style="padding:10px 12px; min-width:unset; flex:0.8" onclick="applySuggestedDiscount()">Apply</button>
+                    </div>
+                    <div id="ai-suggestion" class="small-note muted" style="margin-top:8px">AI suggestion: —</div>
+                </div>
+            </div>
+
+            <div class="btn-row">
+                <button class="action-btn btn-ai" onclick="aiFill()">✨ AI Autofill</button>
+                <button class="action-btn btn-dl" onclick="downloadPNG()">💾 Download PNG</button>
+                <button class="action-btn btn-print" onclick="window.print()">🖨️ Print PDF</button>
+            </div>
+        </div>
+
+        <div id="scanner-ui">
+            <div id="reader"></div>
+            <div id="scan-res"></div>
+            <div class="btn-row" style="margin-top:14px">
+                <button class="action-btn btn-scan" onclick="startScan()">📸 Start Camera</button>
+                <button class="action-btn" style="background:#64748b" onclick="stopScan()">🛑 Stop</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="receipt-capture-area">
+        <div class="receipt-header">
+            <div class="brand-box">
+                <h1 id="out-comp">Darsh Web Developers</h1>
+                <p>Technology & Development Services</p>
+                <div class="category-badge">CATEGORY: WEBSITE DEVELOPING</div>
+            </div>
+            <div id="qrcode"></div>
+        </div>
+
+        <div class="info-bar">
+            <div class="info-item">
+                <span>Invoice To</span>
+                <p id="out-client">Client Name</p>
+            </div>
+            <div class="info-item">
+                <span>Receipt #</span>
+                <p id="out-id">#0000</p>
+            </div>
+            <div class="info-item">
+                <span>Date</span>
+                <p id="out-date">2023-01-01</p>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Description</th>
+                    <th style="text-align:right">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td id="out-desc">Web Development</td>
+                    <td style="text-align:right; font-weight:700" id="out-amt">0.00</td>
+                </tr>
+                <tr id="discount-row" style="display:none">
+                    <td>Discount <span id="out-discount-percent" style="font-weight:700"></span></td>
+                    <td style="text-align:right; font-weight:700; color:#dc2626" id="out-discount-amt">-0.00</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="total-wrapper">
+            <div class="words-col">
+                <strong>Amount in words:</strong><br>
+                <span id="out-words">Zero Only</span>
+            </div>
+            <div class="total-col">
+                <div class="final-amount">
+                    <small style="font-size:12px; color:#64748b; vertical-align:middle;">TOTAL: </small>
+                    <span id="out-total">0.00</span>
+                </div>
+            </div>
+        </div>
+        <div class="small-note muted" style="margin-top:10px">Original amount, discount applied (if any) and the final payable amount shown above.</div>
+    </div>
+
+    <script>
+        // --- Utility: Number-to-words (supports integer and two-decimal cents) ---
+        const ones = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+        const tens = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+
+        function numberToWordsInt(n) {
+            if (n === 0) return "Zero";
+            function helper(num) {
+                let str = "";
+                if (num < 20) str = ones[num];
+                else if (num < 100) str = tens[Math.floor(num/10)] + (num%10 ? " " + ones[num%10] : "");
+                else if (num < 1000) str = ones[Math.floor(num/100)] + " Hundred" + (num%100 ? " and " + helper(num%100) : "");
+                else if (num < 1_000_000) str = helper(Math.floor(num/1000)) + " Thousand" + (num%1000 ? " " + helper(num%1000) : "");
+                else if (num < 1_000_000_000) str = helper(Math.floor(num/1_000_000)) + " Million" + (num%1_000_000 ? " " + helper(num%1_000_000) : "");
+                else str = helper(Math.floor(num/1_000_000_000)) + " Billion" + (num%1_000_000_000 ? " " + helper(num%1_000_000_000) : "");
+                return str;
+            }
+            return helper(n);
+        }
+
+        function convertNumberToWords(amount) {
+            // amount is a number (can be decimal). We'll convert upto two decimals.
+            amount = Number((amount || 0).toFixed(2));
+            const integerPart = Math.floor(amount);
+            const cents = Math.round((amount - integerPart) * 100);
+            let words = numberToWordsInt(integerPart) + (cents ? (" and " + (cents < 10 ? "0" + cents : cents) + "/100") : " and 00/100");
+            return words + " Only";
+        }
+
+        // --- Render logic with discount support ---
+        let aiSuggestedPercent = null;
+
+        function render() {
+            const comp = document.getElementById('in-comp').value;
+            const rid = document.getElementById('in-id').value;
+            const date = document.getElementById('in-date').value;
+            const cli = document.getElementById('in-client').value || "Client Name";
+            const desc = document.getElementById('in-desc').value || "Website Development";
+            const amtRaw = parseFloat(document.getElementById('in-amt').value);
+            const amt = isNaN(amtRaw) ? 0 : amtRaw;
+
+            // Discount input
+            const discInput = document.getElementById('in-discount').value;
+            let discountPercent = discInput === "" || discInput === null ? 0 : parseFloat(discInput);
+            if (isNaN(discountPercent) || discountPercent < 0) discountPercent = 0;
+            if (discountPercent > 100) discountPercent = 100;
+
+            const discountAmount = +(amt * (discountPercent / 100));
+            const finalTotal = +(amt - discountAmount);
+
+            // DOM updates
+            document.getElementById('out-comp').innerText = comp;
+            document.getElementById('out-id').innerText = rid;
+            document.getElementById('out-date').innerText = date || new Date().toISOString().slice(0,10);
+            document.getElementById('out-client').innerText = cli;
+            document.getElementById('out-desc').innerText = desc;
+            document.getElementById('out-amt').innerText = amt.toFixed(2);
+
+            // Discount row
+            const discountRow = document.getElementById('discount-row');
+            const outDiscountPercent = document.getElementById('out-discount-percent');
+            const outDiscountAmt = document.getElementById('out-discount-amt');
+
+            if (discountPercent > 0) {
+                discountRow.style.display = "";
+                outDiscountPercent.innerText = discountPercent.toFixed(2) + "%";
+                outDiscountAmt.innerText = "-" + discountAmount.toFixed(2);
+            } else {
+                discountRow.style.display = "none";
+                outDiscountPercent.innerText = "";
+                outDiscountAmt.innerText = "-0.00";
+            }
+
+            document.getElementById('out-total').innerText = finalTotal.toFixed(2);
+            document.getElementById('out-words').innerText = convertNumberToWords(finalTotal);
+
+            // Update QR payload (includes discount info)
+            const qrBox = document.getElementById('qrcode');
+            qrBox.innerHTML = "";
+            const qrData = JSON.stringify({
+                v: "DARSH_PRO",
+                c: comp,
+                id: rid,
+                a: amt.toFixed(2),
+                discount_pct: discountPercent.toFixed(2),
+                discount_amt: discountAmount.toFixed(2),
+                total: finalTotal.toFixed(2),
+                cat: "Website Developing"
+            });
+            new QRCode(qrBox, { text: qrData, width: 100, height: 100, correctLevel: QRCode.CorrectLevel.H });
+        }
+
+        // Keep render reactive on discount input
+        function onDiscountInput() {
+            // clamp and re-render
+            const el = document.getElementById('in-discount');
+            let v = parseFloat(el.value);
+            if (isNaN(v)) { el.value = ""; aiSuggestedPercent = null; document.getElementById('ai-suggestion').innerText = "AI suggestion: —"; }
+            else { if (v < 0) v = 0; if (v > 100) v = 100; el.value = (+v).toFixed(2); }
+            render();
+        }
+
+        // --- AI: Suggest discount (no API). Deterministic heuristic:
+        // - Base percent depends on amount (bigger amount -> higher base)
+        // - Small boost from description & client hash for variety
+        function aiCalculateDiscount() {
+            const amtRaw = parseFloat(document.getElementById('in-amt').value);
+            const amt = isNaN(amtRaw) ? 0 : amtRaw;
+            const desc = document.getElementById('in-desc').value || "";
+            const client = document.getElementById('in-client').value || "";
+
+            // Base: scale with amount (0-30%)
+            let base = 0;
+            if (amt <= 500) base = 5;
+            else if (amt <= 2000) base = 8 + Math.floor((amt - 500) / 150); // gentle step
+            else if (amt <= 10000) base = 12 + Math.floor((amt - 2000) / 1000);
+            else base = 25 + Math.floor((amt - 10000) / 10000);
+
+            // Hash-ish small addition from strings to add deterministic variety:
+            const combine = (desc + "|" + client).split('').reduce((s,ch)=>s+ch.charCodeAt(0), 0);
+            const add = (combine % 7); // 0..6
+
+            let suggested = base + add;
+
+            // reasonable clamps
+            if (suggested < 0) suggested = 0;
+            if (suggested > 60) suggested = 60; // never suggest >60% by default
+
+            aiSuggestedPercent = Math.round(suggested * 100) / 100; // two decimals
+            document.getElementById('ai-suggestion').innerText = "AI suggestion: " + aiSuggestedPercent.toFixed(2) + "%";
+            return aiSuggestedPercent;
+        }
+
+        function applySuggestedDiscount() {
+            if (aiSuggestedPercent === null) {
+                // if no suggestion present, compute one first
+                aiCalculateDiscount();
+            }
+            // apply to input
+            if (aiSuggestedPercent !== null) {
+                document.getElementById('in-discount').value = aiSuggestedPercent.toFixed(2);
+                render();
+            }
+        }
+
+        // --- Download as PNG ---
+        function downloadPNG() {
+            const receiptArea = document.getElementById('receipt-capture-area');
+            const rid = document.getElementById('in-id').value || "receipt";
+            html2canvas(receiptArea, { scale:3, useCORS:true, backgroundColor:"#ffffff" }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `Receipt_${rid}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            }).catch(err => {
+                alert("Export failed: " + err.message);
+            });
+        }
+
+        // --- AI Autofill existing (kept) ---
+        function aiFill() {
+            const jobs = ["Business Portfolio Website","E-commerce Store Development","React Dashboard Integration","Landing Page UI/UX","Full Stack Web App"];
+            const users = ["Zylos Corp","Aman Verma","Infinity Labs","Sophia Reed","K-Tech Solutions"];
+
+            document.getElementById('in-client').value = users[Math.floor(Math.random()*users.length)];
+            document.getElementById('in-desc').value = jobs[Math.floor(Math.random()*jobs.length)];
+            document.getElementById('in-amt').value = (Math.floor(Math.random()*4500)+500).toFixed(2);
+            document.getElementById('in-id').value = "DW-" + Math.floor(Math.random()*9000 + 1000);
+            // clear discount
+            document.getElementById('in-discount').value = "";
+            aiSuggestedPercent = null;
+            document.getElementById('ai-suggestion').innerText = "AI suggestion: —";
+            render();
+        }
+
+        // --- Scanner (kept) ---
+        let html5Qr;
+        function setView(v) {
+            document.getElementById('maker-ui').style.display = v === 'maker' ? 'block' : 'none';
+            document.getElementById('scanner-ui').style.display = v === 'scanner' ? 'block' : 'none';
+            document.querySelectorAll('.tab-btn').forEach((b,i)=> b.classList.toggle('active', (i===0 && v==='maker') || (i===1 && v==='scanner')));
+            if (v === 'maker') stopScan();
+        }
+
+        function startScan() {
+            const res = document.getElementById('scan-res');
+            res.style.display = 'none';
+            html5Qr = new Html5Qrcode("reader");
+            html5Qr.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+                stopScan();
+                res.style.display = 'block';
+                try {
+                    const data = JSON.parse(text);
+                    if (data.v === "DARSH_PRO") {
+                        res.style.borderColor = "#059669"; res.style.background = "#ecfdf5";
+                        res.innerHTML = `<strong>✅ VERIFIED</strong><br>Vendor: ${data.c}<br>ID: ${data.id}<br>Amount: ${data.a}<br>Discount: ${data.discount_pct}% (${data.discount_amt})<br>Total: ${data.total}<br>Cat: ${data.cat}`;
+                    } else { throw new Error(); }
+                } catch (e) {
+                    res.style.borderColor = "#dc2626"; res.style.background = "#fef2f2";
+                    res.innerHTML = `<strong>❌ FAKE RECEIPT</strong><br>QR code invalid.`;
+                }
+            });
+        }
+
+        function stopScan() { if (html5Qr) html5Qr.stop().then(()=> document.getElementById('reader').innerHTML = ""); }
+
+        // --- Init ---
+        document.getElementById('in-date').valueAsDate = new Date();
+        window.onload = render;
+    </script>
+</body>
+</html>
